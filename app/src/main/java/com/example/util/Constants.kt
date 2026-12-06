@@ -27,6 +27,8 @@ object Constants {
     const val KEY_REMINDER_DAYS_BEFORE = "key_reminder_days_before"
     const val KEY_NOTIFIED_REMINDERS_DAY = "key_notified_reminders_day"
     const val KEY_NOTIFIED_REMINDER_KEYS = "key_notified_reminder_keys"
+    const val KEY_LAST_USD_PRICE_RIAL = "key_last_usd_price_rial"
+    const val KEY_LAST_MARKET_PRICE_SYNC_AT = "key_last_market_price_sync_at"
 
     // Default Values
     const val DEFAULT_ACCOUNT_ID = 1L

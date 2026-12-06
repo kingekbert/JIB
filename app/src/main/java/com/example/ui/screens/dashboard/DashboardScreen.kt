@@ -67,6 +67,7 @@ import com.example.ui.components.EmptyState
 import com.example.ui.components.TransactionCard
 import com.example.ui.components.rememberAnimatedAmount
 import com.example.ui.components.subtleCardBorder
+import com.example.ui.screens.assets.DashboardAssetsSummaryCard
 import com.example.ui.theme.expenseColor
 import com.example.ui.theme.goldAccent
 import com.example.ui.theme.incomeColor
@@ -87,6 +88,7 @@ fun DashboardScreen(
     onNavigateToSettings: () -> Unit = {},
     onNavigateToAccountDetails: (Long) -> Unit = {},
     onNavigateToEditTransaction: (Long) -> Unit = {},
+    onNavigateToAssets: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -95,6 +97,7 @@ fun DashboardScreen(
     }
     val isBalanceHidden by BalancePrivacyState.isBalanceHidden.collectAsStateWithLifecycle()
     val summary by viewModel.uiState.collectAsStateWithLifecycle()
+    val assetsSnapshot by viewModel.assetsSnapshot.collectAsStateWithLifecycle()
     val recentTransactions = remember(summary.recentTransactions) {
         summary.recentTransactions.take(5)
     }
@@ -183,6 +186,16 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+
+        // Investment Assets & Net Worth Card
+        item {
+            DashboardAssetsSummaryCard(
+                bankBalance = summary.totalBalance,
+                assetsSnapshot = assetsSnapshot,
+                isBalanceHidden = isBalanceHidden,
+                onClick = onNavigateToAssets
+            )
         }
 
         // Quick Access (5 Direct Actions with cohesive brand palette)

@@ -13,6 +13,15 @@ import com.example.ui.screens.accounts.AccountsScreen
 import com.example.ui.screens.accounts.AccountsViewModel
 import com.example.ui.screens.accounts.AddAccountScreen
 import com.example.ui.screens.accounts.AddAccountViewModel
+import com.example.ui.screens.assets.AddEditAssetScreen
+import com.example.ui.screens.assets.AddEditAssetViewModel
+import com.example.ui.screens.assets.AddEditAssetViewModelFactory
+import com.example.ui.screens.assets.AssetDetailScreen
+import com.example.ui.screens.assets.AssetDetailViewModel
+import com.example.ui.screens.assets.AssetDetailViewModelFactory
+import com.example.ui.screens.assets.AssetsScreen
+import com.example.ui.screens.assets.AssetsViewModel
+import com.example.ui.screens.assets.AssetsViewModelFactory
 import com.example.ui.screens.categories.AddCategoryScreen
 import com.example.ui.screens.categories.AddCategoryViewModel
 import com.example.ui.screens.categories.CategoriesScreen
@@ -210,6 +219,78 @@ internal fun NavGraphBuilder.addManagementRoutes(
             },
             onNavigateToPatternLearner = { accountId ->
                 navController.navigateSingleTop(Screen.PatternLearner.createRoute(accountId))
+            }
+        )
+    }
+
+    composable(Screen.Assets.route) {
+        val viewModel: AssetsViewModel = viewModel(
+            factory = AssetsViewModelFactory(
+                assetRepository = app.appModule.assetRepository,
+                accountRepository = app.appModule.accountRepository,
+                marketPriceService = app.appModule.liveMarketPriceService,
+                preferences = app.appModule.preferences
+            )
+        )
+        AssetsScreen(
+            viewModel = viewModel,
+            onNavigateBack = { navController.safePopBackStack() },
+            onNavigateToAddAsset = {
+                navController.navigateSingleTop(Screen.AddEditAsset.createRoute(null))
+            },
+            onNavigateToAssetDetail = { assetId ->
+                navController.navigateSingleTop(Screen.AssetDetail.createRoute(assetId))
+            }
+        )
+    }
+
+    composable(
+        route = Screen.AddEditAsset.route,
+        arguments = listOf(
+            navArgument("assetId") {
+                type = NavType.LongType
+                defaultValue = -1L
+            }
+        )
+    ) { backStackEntry ->
+        val rawId = backStackEntry.arguments?.getLong("assetId") ?: -1L
+        val assetId = if (rawId > 0L) rawId else null
+        val viewModel: AddEditAssetViewModel = viewModel(
+            factory = AddEditAssetViewModelFactory(
+                assetId = assetId,
+                assetRepository = app.appModule.assetRepository,
+                accountRepository = app.appModule.accountRepository
+            )
+        )
+        AddEditAssetScreen(
+            viewModel = viewModel,
+            onNavigateBack = { navController.safePopBackStack() }
+        )
+    }
+
+    composable(
+        route = Screen.AssetDetail.route,
+        arguments = listOf(
+            navArgument("assetId") {
+                type = NavType.LongType
+            }
+        )
+    ) { backStackEntry ->
+        val assetId = backStackEntry.arguments?.getLong("assetId") ?: return@composable
+        val viewModel: AssetDetailViewModel = viewModel(
+            factory = AssetDetailViewModelFactory(
+                assetId = assetId,
+                assetRepository = app.appModule.assetRepository,
+                accountRepository = app.appModule.accountRepository,
+                marketPriceService = app.appModule.liveMarketPriceService,
+                preferences = app.appModule.preferences
+            )
+        )
+        AssetDetailScreen(
+            viewModel = viewModel,
+            onNavigateBack = { navController.safePopBackStack() },
+            onNavigateToEditAsset = { editId ->
+                navController.navigateSingleTop(Screen.AddEditAsset.createRoute(editId))
             }
         )
     }

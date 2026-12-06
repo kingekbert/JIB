@@ -6,6 +6,8 @@ import com.example.data.local.entity.AccountBalanceAdjustmentEntity
 import com.example.data.local.entity.AccountBalanceSnapshotEntity
 import com.example.data.local.entity.AccountEntity
 import com.example.data.local.entity.AccountSmsSenderEntity
+import com.example.data.local.entity.AssetEntity
+import com.example.data.local.entity.AssetTransactionEntity
 import com.example.data.local.entity.CategoryEntity
 import com.example.data.local.entity.ChequeEntity
 import com.example.data.local.entity.DebtEntity
@@ -53,7 +55,9 @@ data class BackupData(
     @SerializedName(value = "account_sms_senders", alternate = ["accountSmsSenders"])
     val account_sms_senders: List<AccountSmsSenderEntity>? = null,
     val account_balance_snapshots: List<AccountBalanceSnapshotEntity>? = null,
-    val account_balance_adjustments: List<AccountBalanceAdjustmentEntity>? = null
+    val account_balance_adjustments: List<AccountBalanceAdjustmentEntity>? = null,
+    val assets: List<AssetEntity>? = null,
+    val asset_transactions: List<AssetTransactionEntity>? = null
 )
 
 sealed class BackupValidationResult {
@@ -90,6 +94,8 @@ private class RoomBackupStorageAdapter(
         val accountSmsSenders = database.accountSmsSenderDao().getAllSendersList()
         val balanceSnapshots = database.accountBalanceSnapshotDao().getAll().first()
         val balanceAdjustments = database.accountBalanceAdjustmentDao().getAllList()
+        val assets = database.assetDao().getAllAssetsList()
+        val assetTransactions = database.assetDao().getAllAssetTransactionsList()
 
         BackupData(
             backupFormatVersion = BackupManager.CURRENT_BACKUP_FORMAT_VERSION,
@@ -109,7 +115,9 @@ private class RoomBackupStorageAdapter(
             group_expense_shares = groupExpenseShares,
             account_sms_senders = accountSmsSenders,
             account_balance_snapshots = balanceSnapshots,
-            account_balance_adjustments = balanceAdjustments
+            account_balance_adjustments = balanceAdjustments,
+            assets = assets,
+            asset_transactions = assetTransactions
         )
     }
 
@@ -121,6 +129,8 @@ private class RoomBackupStorageAdapter(
             val previousLocalSenders = database.accountSmsSenderDao().getAllSendersList()
 
             // 1. Delete children first in strict reverse foreign-key dependency order
+            database.assetDao().deleteAllAssetTransactions()
+            database.assetDao().deleteAllAssets()
             database.accountBalanceAdjustmentDao().deleteAll()
             database.accountBalanceSnapshotDao().deleteAll()
             database.accountSmsSenderDao().deleteAll()
@@ -232,6 +242,10 @@ private class RoomBackupStorageAdapter(
             // 8. Insert account balance snapshots & isolated balance adjustments (depend on accounts)
             backupData.account_balance_snapshots?.forEach { database.accountBalanceSnapshotDao().insert(it) }
             backupData.account_balance_adjustments?.forEach { database.accountBalanceAdjustmentDao().insert(it) }
+
+            // 9. Insert investment assets and their buy/sell lots (depend on assets & optionally transactions)
+            backupData.assets?.forEach { database.assetDao().insertAsset(it) }
+            backupData.asset_transactions?.forEach { database.assetDao().insertAssetTransaction(it) }
         }
     }
 }
@@ -260,7 +274,9 @@ class BackupManager internal constructor(
             "group_expense_shares",
             "account_sms_senders",
             "account_balance_snapshots",
-            "account_balance_adjustments"
+            "account_balance_adjustments",
+            "assets",
+            "asset_transactions"
         )
     }
 
@@ -776,6 +792,44 @@ class BackupManager internal constructor(
                 }
                 if (share.settlementTransactionOwned && (!share.isSettled || settledTxId == null)) {
                     return "وضعیت مالکیت تراکنش تسویه در جدول سهم‌ها نامعتبر است."
+                }
+            }
+        }
+
+        // Investment Assets & Asset Transactions + FK checks to assets & optional transactions
+        val assetIds = mutableSetOf<Long>()
+        backupData.assets?.let { assetList ->
+            for (asset in assetList) {
+                if (isNullRef(asset) || isNullOrBlankRef(asset.name) || isNullRef(asset.category) ||
+                    isNullRef(asset.unit) || asset.currentUnitPrice < 0L || asset.id < 0L
+                ) {
+                    return "اطلاعات یکی از دارایی‌ها در فایل پشتیبان نامعتبر است."
+                }
+                if (asset.purity != null && (asset.purity < 1 || asset.purity > 1000)) {
+                    return "مقدار عیار یکی از دارایی‌ها در فایل پشتیبان نامعتبر است."
+                }
+                if (asset.id > 0L && !assetIds.add(asset.id)) {
+                    return "شناسه تکراری در جدول دارایی‌های فایل پشتیبان یافت شد."
+                }
+            }
+        }
+        backupData.asset_transactions?.let { assetTxs ->
+            val seenAssetTxIds = mutableSetOf<Long>()
+            for (atx in assetTxs) {
+                if (isNullRef(atx) || isNullRef(atx.type) || !atx.quantity.isFinite() || atx.quantity <= 0.0 ||
+                    atx.unitPrice <= 0L || atx.feeAmount < 0L || atx.date <= 0L || atx.id < 0L
+                ) {
+                    return "اطلاعات یکی از معاملات دارایی در فایل پشتیبان نامعتبر است."
+                }
+                if (atx.id > 0L && !seenAssetTxIds.add(atx.id)) {
+                    return "شناسه تکراری در جدول معاملات دارایی فایل پشتیبان یافت شد."
+                }
+                if (atx.assetId !in assetIds) {
+                    return "ارجاع نامعتبر به دارایی در جدول معاملات دارایی یافت شد."
+                }
+                val linkedBankId = atx.linkedBankTransactionId
+                if (linkedBankId != null && linkedBankId !in transactionIds) {
+                    return "ارجاع نامعتبر به تراکنش بانکی در یکی از معاملات دارایی یافت شد."
                 }
             }
         }

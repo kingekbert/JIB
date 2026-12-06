@@ -81,5 +81,13 @@ sealed class Screen(val route: String) {
     object Reconciliation : Screen("reconciliation/{accountId}") {
         fun createRoute(accountId: Long) = "reconciliation/$accountId"
     }
+    object Assets : Screen("assets")
+    object AddEditAsset : Screen("add_edit_asset?assetId={assetId}") {
+        fun createRoute(assetId: Long? = null) =
+            if (assetId != null) "add_edit_asset?assetId=$assetId" else "add_edit_asset"
+    }
+    object AssetDetail : Screen("asset_detail/{assetId}") {
+        fun createRoute(assetId: Long) = "asset_detail/$assetId"
+    }
 }
 

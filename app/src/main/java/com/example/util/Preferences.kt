@@ -120,6 +120,14 @@ class Preferences(private val context: Context) {
             .putStringSet(Constants.KEY_NOTIFIED_REMINDER_KEYS, keys)
             .apply()
     }
+
+    var lastUsdPriceRial: Long
+        get() = prefs.getLong(Constants.KEY_LAST_USD_PRICE_RIAL, 0L).coerceAtLeast(0L)
+        set(value) = prefs.edit().putLong(Constants.KEY_LAST_USD_PRICE_RIAL, value.coerceAtLeast(0L)).apply()
+
+    var lastMarketPriceSyncAt: Long
+        get() = prefs.getLong(Constants.KEY_LAST_MARKET_PRICE_SYNC_AT, 0L).coerceAtLeast(0L)
+        set(value) = prefs.edit().putLong(Constants.KEY_LAST_MARKET_PRICE_SYNC_AT, value.coerceAtLeast(0L)).apply()
 }
 
 object BalancePrivacyState {

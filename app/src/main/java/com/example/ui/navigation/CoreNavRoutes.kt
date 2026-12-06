@@ -29,7 +29,10 @@ internal fun NavGraphBuilder.addCoreRoutes(
 ) {
     composable(Screen.Dashboard.route) {
         val viewModel: DashboardViewModel = viewModel(
-            factory = DashboardViewModel.Factory(app.appModule.getDashboardDataUseCase)
+            factory = DashboardViewModel.Factory(
+                getDashboardDataUseCase = app.appModule.getDashboardDataUseCase,
+                assetRepository = app.appModule.assetRepository
+            )
         )
         DashboardScreen(
             viewModel = viewModel,
@@ -59,6 +62,9 @@ internal fun NavGraphBuilder.addCoreRoutes(
             },
             onNavigateToEditTransaction = { transactionId ->
                 navController.navigateSingleTop(Screen.EditTransaction.createRoute(transactionId))
+            },
+            onNavigateToAssets = {
+                navController.navigateSingleTop(Screen.Assets.route)
             }
         )
     }
@@ -212,6 +218,7 @@ internal fun NavGraphBuilder.addCoreRoutes(
     composable(Screen.More.route) {
         MoreScreen(
             onNavigateToAccounts = { navController.navigateSingleTop(Screen.Accounts.route) },
+            onNavigateToAssets = { navController.navigateSingleTop(Screen.Assets.route) },
             onNavigateToCategories = { navController.navigateSingleTop(Screen.Categories.route) },
             onNavigateToDebts = { navController.navigateSingleTop(Screen.Debts.route) },
             onNavigateToGroupExpenses = { navController.navigateSingleTop(Screen.GroupExpenses.route) },

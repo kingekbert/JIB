@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Settings
@@ -38,6 +39,7 @@ import com.example.ui.theme.transferColor
 @Composable
 fun MoreScreen(
     onNavigateToAccounts: () -> Unit,
+    onNavigateToAssets: () -> Unit = {},
     onNavigateToCategories: () -> Unit,
     onNavigateToDebts: () -> Unit,
     onNavigateToGroupExpenses: () -> Unit = {},
@@ -77,6 +79,15 @@ fun MoreScreen(
                     iconTint = emerald,
                     onClick = onNavigateToAccounts,
                     modifier = Modifier.testTag("more_accounts_item")
+                )
+                GroupedRowDivider()
+                GroupedListRow(
+                    title = "دارایی‌ها و سرمایه‌گذاری",
+                    subtitle = "طلا، سکه، نقره، ارز، رمزارز و سهام با قیمت روز",
+                    icon = Icons.Default.Diamond,
+                    iconTint = gold,
+                    onClick = onNavigateToAssets,
+                    modifier = Modifier.testTag("more_assets_item")
                 )
                 GroupedRowDivider()
                 GroupedListRow(

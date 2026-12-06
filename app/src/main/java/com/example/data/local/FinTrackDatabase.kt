@@ -28,7 +28,9 @@ import com.example.util.Constants
         com.example.data.local.entity.GroupExpenseShareEntity::class,
         com.example.data.local.entity.AccountSmsSenderEntity::class,
         com.example.data.local.entity.AccountBalanceSnapshotEntity::class,
-        com.example.data.local.entity.AccountBalanceAdjustmentEntity::class
+        com.example.data.local.entity.AccountBalanceAdjustmentEntity::class,
+        com.example.data.local.entity.AssetEntity::class,
+        com.example.data.local.entity.AssetTransactionEntity::class
     ],
     version = FinTrackDatabase.DATABASE_VERSION,
     exportSchema = true
@@ -47,9 +49,10 @@ abstract class FinTrackDatabase : RoomDatabase() {
     abstract fun accountSmsSenderDao(): com.example.data.local.dao.AccountSmsSenderDao
     abstract fun accountBalanceSnapshotDao(): com.example.data.local.dao.AccountBalanceSnapshotDao
     abstract fun accountBalanceAdjustmentDao(): com.example.data.local.dao.AccountBalanceAdjustmentDao
+    abstract fun assetDao(): com.example.data.local.dao.AssetDao
 
     companion object {
-        const val DATABASE_VERSION = 19
+        const val DATABASE_VERSION = 20
 
         @Volatile
         private var INSTANCE: FinTrackDatabase? = null
@@ -521,6 +524,54 @@ abstract class FinTrackDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_19_20 = object : androidx.room.migration.Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `assets` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `symbol` TEXT,
+                        `unit` TEXT NOT NULL,
+                        `purity` INTEGER,
+                        `currentUnitPrice` INTEGER NOT NULL,
+                        `lastPriceUpdatedAt` INTEGER,
+                        `priceSource` TEXT,
+                        `storageLocation` TEXT,
+                        `referenceCode` TEXT,
+                        `note` TEXT,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_assets_category` ON `assets` (`category`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_assets_symbol` ON `assets` (`symbol`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `asset_transactions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `assetId` INTEGER NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `quantity` REAL NOT NULL,
+                        `unitPrice` INTEGER NOT NULL,
+                        `feeAmount` INTEGER NOT NULL,
+                        `date` INTEGER NOT NULL,
+                        `note` TEXT,
+                        `linkedBankTransactionId` INTEGER,
+                        `createdAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`assetId`) REFERENCES `assets`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`linkedBankTransactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_asset_transactions_assetId` ON `asset_transactions` (`assetId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_asset_transactions_date` ON `asset_transactions` (`date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_asset_transactions_linkedBankTransactionId` ON `asset_transactions` (`linkedBankTransactionId`)")
+            }
+        }
+
         fun getInstance(context: Context): FinTrackDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -543,7 +594,8 @@ abstract class FinTrackDatabase : RoomDatabase() {
                     MIGRATION_15_16,
                     MIGRATION_16_17,
                     MIGRATION_17_18,
-                    MIGRATION_18_19
+                    MIGRATION_18_19,
+                    MIGRATION_19_20
                 )
                 .build()
                 INSTANCE = instance

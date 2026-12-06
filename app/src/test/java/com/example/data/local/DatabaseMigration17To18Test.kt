@@ -147,7 +147,7 @@ class DatabaseMigration17To18Test {
 
         // 2. Open with Room v19 + MIGRATION_17_18 -> MIGRATION_18_19 (strict TableInfo validation runs here!)
         val migratedDb = Room.databaseBuilder(context, FinTrackDatabase::class.java, dbName)
-            .addMigrations(FinTrackDatabase.MIGRATION_17_18, FinTrackDatabase.MIGRATION_18_19)
+            .addMigrations(FinTrackDatabase.MIGRATION_17_18, FinTrackDatabase.MIGRATION_18_19, FinTrackDatabase.MIGRATION_19_20)
             .allowMainThreadQueries()
             .build()
 

@@ -114,4 +114,16 @@ class AppModule(private val context: Context) {
     val getDashboardDataUseCase: GetDashboardDataUseCase by lazy {
         GetDashboardDataUseCase(accountRepository, transactionRepository)
     }
+
+    val assetDao: com.example.data.local.dao.AssetDao by lazy {
+        database.assetDao()
+    }
+
+    val assetRepository: com.example.data.repository.AssetRepository by lazy {
+        com.example.data.repository.AssetRepository(database.assetDao(), database, onDataChanged = refreshWidgets)
+    }
+
+    val liveMarketPriceService: com.example.data.remote.LiveMarketPriceService by lazy {
+        com.example.data.remote.LiveMarketPriceService()
+    }
 }
