@@ -66,7 +66,8 @@ class Phase5BackupAndMigrationTest {
         FinTrackDatabase.MIGRATION_15_16,
         FinTrackDatabase.MIGRATION_16_17,
         FinTrackDatabase.MIGRATION_17_18,
-        FinTrackDatabase.MIGRATION_18_19
+        FinTrackDatabase.MIGRATION_18_19,
+        FinTrackDatabase.MIGRATION_19_20
     )
 
     private fun resolveSchemaJson(version: Int): File {
