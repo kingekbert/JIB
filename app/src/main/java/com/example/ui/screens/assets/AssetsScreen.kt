@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Diamond
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,7 +36,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,10 +50,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.data.local.entity.AssetCategory
 import com.example.domain.asset.AssetValuation
 import com.example.ui.components.AppSurfaceCard
 import com.example.util.BalancePrivacyState
+import com.example.util.toPersianDigits
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,10 +64,17 @@ fun AssetsScreen(
     onNavigateToAssetDetail: (Long) -> Unit
 ) {
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        BalancePrivacyState.ensureInitialized(context)
+    }
     val uiState by viewModel.uiState.collectAsState()
     val isBalanceHidden by BalancePrivacyState.isBalanceHidden.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var quickEditValuation by remember { mutableStateOf<AssetValuation?>(null) }
+
+    val presentCategories = remember(uiState.summary.valuations) {
+        uiState.summary.valuations.map { it.asset.category }.distinct()
+    }
 
     LaunchedEffect(uiState.statusMessage) {
         val msg = uiState.statusMessage
@@ -81,8 +89,7 @@ fun AssetsScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "دارایی‌ها و سرمایه‌گذاری",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = "دارایی‌ها",
                         fontWeight = FontWeight.Bold
                     )
                 },
@@ -98,27 +105,18 @@ fun AssetsScreen(
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = { viewModel.refreshLiveMarketPrices() },
-                        enabled = !uiState.isRefreshingPrices,
-                        modifier = Modifier.testTag("assets_topbar_refresh")
-                    ) {
-                        if (uiState.isRefreshingPrices) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
+                    if (uiState.summary.valuations.isNotEmpty()) {
+                        IconButton(
+                            onClick = { BalancePrivacyState.toggle(context) },
+                            modifier = Modifier.testTag("assets_privacy_toggle")
+                        ) {
                             Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "بروزرسانی قیمت بازار"
+                                imageVector = if (isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (isBalanceHidden) "نمایش مبالغ" else "مخفی کردن مبالغ"
                             )
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                }
             )
         },
         floatingActionButton = {
@@ -134,8 +132,7 @@ fun AssetsScreen(
                 )
             }
         },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { paddingValues ->
         if (uiState.isLoading) {
             Box(
@@ -154,7 +151,7 @@ fun AssetsScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 8.dp,
+                    top = 12.dp,
                     bottom = 96.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -166,22 +163,40 @@ fun AssetsScreen(
                         showUsdEquivalent = uiState.showUsdEquivalent,
                         lastSyncTimestamp = uiState.lastSyncTimestamp,
                         isRefreshing = uiState.isRefreshingPrices,
-                        onTogglePrivacy = { BalancePrivacyState.toggle(context) },
                         onToggleUsd = { viewModel.toggleUsdDisplay() },
                         onRefreshPrices = { viewModel.refreshLiveMarketPrices() }
                     )
                 }
 
-                if (uiState.summary.allocationSlices.isNotEmpty()) {
-                    item(key = "portfolio_allocation") {
-                        PortfolioAllocationCard(
-                            slices = uiState.summary.allocationSlices,
-                            isBalanceHidden = isBalanceHidden
+                if (uiState.summary.valuations.isNotEmpty()) {
+                    item(key = "portfolio_stats_row") {
+                        PortfolioStatsRow(
+                            summary = uiState.summary,
+                            isBalanceHidden = isBalanceHidden,
+                            showUsdEquivalent = uiState.showUsdEquivalent
                         )
+                    }
+
+                    item(key = "assets_list_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "سبد دارایی‌های من (${uiState.filteredValuations.size.toString().toPersianDigits()})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
 
-                if (uiState.summary.valuations.isNotEmpty()) {
+                // Only show category filters when the user actually has 2+ categories
+                if (presentCategories.size >= 2) {
                     item(key = "category_filters") {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -192,6 +207,7 @@ fun AssetsScreen(
                                     selected = uiState.selectedCategory == null,
                                     onClick = { viewModel.selectCategory(null) },
                                     label = { Text("همه") },
+                                    shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.testTag("asset_filter_all"),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -199,11 +215,12 @@ fun AssetsScreen(
                                     )
                                 )
                             }
-                            items(AssetCategory.entries, key = { it.name }) { category ->
+                            items(presentCategories, key = { it.name }) { category ->
                                 FilterChip(
                                     selected = uiState.selectedCategory == category,
                                     onClick = { viewModel.selectCategory(category) },
                                     label = { Text(category.persianLabel) },
+                                    shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.testTag("asset_filter_${category.name}"),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -234,6 +251,16 @@ fun AssetsScreen(
                         )
                     }
                 }
+
+                // Compact, expandable allocation chart placed cleanly below the assets list
+                if (uiState.summary.allocationSlices.size >= 2) {
+                    item(key = "portfolio_allocation") {
+                        PortfolioAllocationCard(
+                            slices = uiState.summary.allocationSlices,
+                            isBalanceHidden = isBalanceHidden
+                        )
+                    }
+                }
             }
         }
     }
@@ -260,7 +287,7 @@ private fun AssetsEmptyStateCard(
 ) {
     AppSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp)
+        shape = RoundedCornerShape(18.dp)
     ) {
         Column(
             modifier = Modifier
@@ -272,11 +299,11 @@ private fun AssetsEmptyStateCard(
                 imageVector = Icons.Default.Diamond,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(42.dp)
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = if (hasAnyAssets) "دارایی در این دسته‌بندی یافت نشد" else "هنوز دارایی ثبت نکرده‌اید",
+                text = if (hasAnyAssets) "دارایی در این دسته یافت نشد" else "هنوز دارایی ثبت نکرده‌اید",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -287,7 +314,7 @@ private fun AssetsEmptyStateCard(
                 text = if (hasAnyAssets) {
                     "فیلتر دسته‌بندی را تغییر دهید یا دارایی جدیدی اضافه کنید."
                 } else {
-                    "طلا، سکه، نقره، ارز، رمزارز یا سهام خود را ثبت کنید تا ارزش روز و سود و زیان واقعی سبد شما محاسبه شود."
+                    "طلا، سکه، ارز، تتر یا سهام خود را ثبت کنید تا ارزش روز و سود و زیان شما محاسبه شود."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -296,6 +323,7 @@ private fun AssetsEmptyStateCard(
             Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = if (hasAnyAssets) onClearFilter else onAddAsset,
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.testTag("assets_empty_action_button")
             ) {
                 Icon(

@@ -33,8 +33,10 @@ data class AddEditAssetUiState(
     val note: String = "",
     // Optional initial purchase lot (only when adding a new asset)
     val includeInitialLot: Boolean = true,
+    val initialPriceMode: AssetPriceInputMode = AssetPriceInputMode.UNIT_PRICE,
     val initialQuantityInput: String = "",
     val initialBuyPriceDigits: String = "",
+    val initialTotalPaidDigits: String = "",
     val initialFeeDigits: String = "",
     val initialDate: Long = System.currentTimeMillis(),
     val linkToBankAccount: Boolean = false,
@@ -43,7 +45,41 @@ data class AddEditAssetUiState(
     val isSaving: Boolean = false,
     val isSuccess: Boolean = false,
     val errorMessage: String? = null
-)
+) {
+    val computedInitialUnitPrice: Long
+        get() {
+            val qty = AssetFormatters.parseDecimalInput(initialQuantityInput)
+            val fee = AmountFormatter.parseAmount(initialFeeDigits)
+            return when (initialPriceMode) {
+                AssetPriceInputMode.UNIT_PRICE -> AmountFormatter.parseAmount(initialBuyPriceDigits)
+                AssetPriceInputMode.TOTAL_AMOUNT -> {
+                    val total = AmountFormatter.parseAmount(initialTotalPaidDigits)
+                    if (qty != null && qty > 0.0) {
+                        AssetFormatters.computeUnitPriceFromTotal(qty, total, fee, isBuy = true) ?: 0L
+                    } else {
+                        0L
+                    }
+                }
+            }
+        }
+
+    val computedInitialTotalPaid: Long
+        get() {
+            val qty = AssetFormatters.parseDecimalInput(initialQuantityInput)
+            val fee = AmountFormatter.parseAmount(initialFeeDigits)
+            return when (initialPriceMode) {
+                AssetPriceInputMode.UNIT_PRICE -> {
+                    val unitP = AmountFormatter.parseAmount(initialBuyPriceDigits)
+                    if (qty != null && qty > 0.0 && unitP > 0L) {
+                        AssetFormatters.computeTotalFromUnitPrice(qty, unitP, fee, isBuy = true)
+                    } else {
+                        0L
+                    }
+                }
+                AssetPriceInputMode.TOTAL_AMOUNT -> AmountFormatter.parseAmount(initialTotalPaidDigits)
+            }
+        }
+}
 
 class AddEditAssetViewModel(
     private val assetId: Long?,
@@ -133,17 +169,51 @@ class AddEditAssetViewModel(
     fun updateNote(value: String) = _uiState.update { it.copy(note = value) }
 
     fun toggleIncludeInitialLot(enabled: Boolean) = _uiState.update { it.copy(includeInitialLot = enabled, errorMessage = null) }
+
+    fun setInitialPriceMode(mode: AssetPriceInputMode) {
+        _uiState.update { state ->
+            if (state.initialPriceMode == mode) return@update state
+            val nextTotal = if (mode == AssetPriceInputMode.TOTAL_AMOUNT && state.computedInitialTotalPaid > 0L) {
+                state.computedInitialTotalPaid.toString()
+            } else {
+                state.initialTotalPaidDigits
+            }
+            val nextUnit = if (mode == AssetPriceInputMode.UNIT_PRICE && state.computedInitialUnitPrice > 0L) {
+                state.computedInitialUnitPrice.toString()
+            } else {
+                state.initialBuyPriceDigits
+            }
+            state.copy(
+                initialPriceMode = mode,
+                initialTotalPaidDigits = nextTotal,
+                initialBuyPriceDigits = nextUnit,
+                errorMessage = null
+            )
+        }
+    }
+
     fun updateInitialQuantity(value: String) = _uiState.update { it.copy(initialQuantityInput = value, errorMessage = null) }
+
     fun updateInitialBuyPrice(value: String) {
         val clean = AmountFormatter.sanitizeAmountDigits(value)
         _uiState.update { state ->
             state.copy(
                 initialBuyPriceDigits = clean,
-                currentUnitPriceDigits = if (state.currentUnitPriceDigits.isEmpty()) clean else state.currentUnitPriceDigits,
                 errorMessage = null
             )
         }
     }
+
+    fun updateInitialTotalPaid(value: String) {
+        val clean = AmountFormatter.sanitizeAmountDigits(value)
+        _uiState.update { state ->
+            state.copy(
+                initialTotalPaidDigits = clean,
+                errorMessage = null
+            )
+        }
+    }
+
     fun updateInitialFee(value: String) {
         _uiState.update { it.copy(initialFeeDigits = AmountFormatter.sanitizeAmountDigits(value), errorMessage = null) }
     }
@@ -181,14 +251,25 @@ class AddEditAssetViewModel(
                 _uiState.update { it.copy(errorMessage = "لطفاً مقدار خرید اولیه را به درستی وارد کنید (عدد بزرگ‌تر از صفر).") }
                 return
             }
-            val buyPrice = AmountFormatter.parseAmount(state.initialBuyPriceDigits)
+            initialFee = AmountFormatter.parseAmount(state.initialFeeDigits)
+            if (state.initialPriceMode == AssetPriceInputMode.TOTAL_AMOUNT) {
+                val totalPaid = AmountFormatter.parseAmount(state.initialTotalPaidDigits)
+                if (totalPaid <= 0L) {
+                    _uiState.update { it.copy(errorMessage = "لطفاً مبلغ کل پرداختی را وارد کنید.") }
+                    return
+                }
+                if (initialFee >= totalPaid) {
+                    _uiState.update { it.copy(errorMessage = "کارمزد نمی‌تواند بیشتر یا مساوی مبلغ کل پرداختی باشد.") }
+                    return
+                }
+            }
+            val buyPrice = state.computedInitialUnitPrice
             if (buyPrice <= 0L) {
-                _uiState.update { it.copy(errorMessage = "لطفاً قیمت واحد خرید اولیه را وارد کنید.") }
+                _uiState.update { it.copy(errorMessage = "لطفاً قیمت خرید اولیه را وارد کنید.") }
                 return
             }
             initialQty = qty
             initialBuyPrice = buyPrice
-            initialFee = AmountFormatter.parseAmount(state.initialFeeDigits)
             if (state.linkToBankAccount && state.selectedAccountId == null) {
                 _uiState.update { it.copy(errorMessage = "برای کسر از حساب بانکی، یک حساب انتخاب کنید.") }
                 return

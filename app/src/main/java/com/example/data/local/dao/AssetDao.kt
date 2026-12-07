@@ -62,6 +62,9 @@ interface AssetDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAssetTransaction(tx: AssetTransactionEntity): Long
 
+    @Update
+    suspend fun updateAssetTransaction(tx: AssetTransactionEntity)
+
     @Delete
     suspend fun deleteAssetTransaction(tx: AssetTransactionEntity)
 

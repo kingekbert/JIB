@@ -216,4 +216,105 @@ class AssetPortfolioAndPriceTest {
         assertEquals(85_000_000_000L, refresh.updatedPricesByAssetId[2L]?.unitPriceRial)
         assertEquals(7250L, refresh.updatedPricesByAssetId[3L]?.unitPriceRial)
     }
+
+    @Test
+    fun `tether and crypto fall back across Tetherland Wallex Bitpin and resolve Persian aliases`() = runBlocking {
+        val tetherlandJson = """
+            {
+              "data": {
+                "currencies": {
+                  "USDT": { "price": 93500 }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val wallexJson = """
+            {
+              "result": {
+                "symbols": {
+                  "USDTTMN": { "stats": { "lastPrice": "94000" } },
+                  "BTCTMN": { "stats": { "lastPrice": "8600000000" } }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val bitpinJson = """
+            {
+              "results": [
+                { "code": "USDT_IRT", "price": "94500" },
+                { "code": "SOL_IRT", "price": "15500000" }
+              ]
+            }
+        """.trimIndent()
+
+        // Scenario 1: Nobitex is unreachable -> USDT comes from Tetherland, BTC from Wallex, SOL from Bitpin
+        val fallbackService = LiveMarketPriceService { url ->
+            when {
+                url.contains("nobitex.ir") -> null
+                url.contains("tetherland.com") -> tetherlandJson
+                url.contains("wallex.ir") -> wallexJson
+                url.contains("bitpin.ir") -> bitpinJson
+                else -> null
+            }
+        }
+
+        // Notice USDT asset has blank symbol & CURRENCY category — name "تتر" must still resolve cleanly!
+        val assets = listOf(
+            AssetEntity(10L, "تتر", AssetCategory.CURRENCY, null, AssetUnit.CRYPTO_UNIT),
+            AssetEntity(11L, "بیت‌کوین", AssetCategory.CRYPTO, "بیت کوین", AssetUnit.CRYPTO_UNIT),
+            AssetEntity(12L, "سولانا", AssetCategory.CRYPTO, "sol", AssetUnit.CRYPTO_UNIT)
+        )
+
+        val result = fallbackService.refreshPrices(assets)
+        assertEquals(3, result.updatedCount)
+        assertEquals(0, result.failedCount)
+        assertEquals(935_000L, result.updatedPricesByAssetId[10L]?.unitPriceRial)
+        assertEquals("تترلند", result.updatedPricesByAssetId[10L]?.sourceLabel)
+        assertEquals(86_000_000_000L, result.updatedPricesByAssetId[11L]?.unitPriceRial)
+        assertEquals("والکس", result.updatedPricesByAssetId[11L]?.sourceLabel)
+        assertEquals(155_000_000L, result.updatedPricesByAssetId[12L]?.unitPriceRial)
+        assertEquals("بیت‌پین", result.updatedPricesByAssetId[12L]?.sourceLabel)
+        assertEquals(935_000L, result.usdPriceRial)
+    }
+
+    @Test
+    fun `total amount pricing calculator computes exact unit price for buy and sell with fees`() {
+        // User paid 3,000,000,000 Rial (300M Toman) for 3,500 USD -> ~857,143 Rial per USD
+        val usdUnitPrice = com.example.ui.screens.assets.AssetFormatters.computeUnitPriceFromTotal(
+            quantity = 3_500.0,
+            totalAmountRial = 3_000_000_000L,
+            feeAmountRial = 0L,
+            isBuy = true
+        )
+        assertEquals(857_143L, usdUnitPrice)
+
+        // Buying 10g gold for 710,000,000 Rial total including 10,000,000 Rial fee -> 70,000,000 Rial/gram
+        val goldUnitPrice = com.example.ui.screens.assets.AssetFormatters.computeUnitPriceFromTotal(
+            quantity = 10.0,
+            totalAmountRial = 710_000_000L,
+            feeAmountRial = 10_000_000L,
+            isBuy = true
+        )
+        assertEquals(70_000_000L, goldUnitPrice)
+
+        // Selling 10g gold receiving 790,000,000 Rial net after 10,000,000 Rial fee -> 80,000,000 Rial/gram
+        val sellUnitPrice = com.example.ui.screens.assets.AssetFormatters.computeUnitPriceFromTotal(
+            quantity = 10.0,
+            totalAmountRial = 790_000_000L,
+            feeAmountRial = 10_000_000L,
+            isBuy = false
+        )
+        assertEquals(80_000_000L, sellUnitPrice)
+
+        // Invalid: fee >= total paid on BUY
+        val invalid = com.example.ui.screens.assets.AssetFormatters.computeUnitPriceFromTotal(
+            quantity = 5.0,
+            totalAmountRial = 100_000L,
+            feeAmountRial = 100_000L,
+            isBuy = true
+        )
+        assertNull(invalid)
+    }
 }

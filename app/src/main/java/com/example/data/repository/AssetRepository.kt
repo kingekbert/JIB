@@ -242,6 +242,98 @@ class AssetRepository(
         insertedId
     }
 
+    suspend fun updateAssetTransaction(
+        existingTx: AssetTransactionEntity,
+        type: AssetTransactionType,
+        quantity: Double,
+        unitPrice: Long,
+        feeAmount: Long = 0L,
+        date: Long = existingTx.date,
+        note: String? = null,
+        syncLinkedBankTransaction: Boolean = true,
+        updateCurrentPrice: Boolean = false
+    ) = withContext(Dispatchers.IO) {
+        validateLotInput(type, quantity, unitPrice, feeAmount)
+
+        FinancialWriteLock.withWriteLock {
+            runAtomically {
+                val asset = assetDao.getAssetByIdOnce(existingTx.assetId)
+                    ?: throw FinancialValidationException("دارایی مورد نظر یافت نشد")
+
+                val updatedTx = existingTx.copy(
+                    type = type,
+                    quantity = quantity,
+                    unitPrice = unitPrice,
+                    feeAmount = feeAmount,
+                    date = date,
+                    note = note?.trim()?.takeIf { it.isNotEmpty() }
+                )
+
+                // Verify chronological holding never becomes negative after this edit
+                val simulatedList = assetDao.getTransactionsForAssetAsc(existingTx.assetId)
+                    .map { if (it.id == existingTx.id) updatedTx else it }
+                    .sortedWith(compareBy<AssetTransactionEntity> { it.date }.thenBy { it.id })
+
+                var runningQty = 0.0
+                for (tx in simulatedList) {
+                    when (tx.type) {
+                        AssetTransactionType.BUY -> runningQty += tx.quantity
+                        AssetTransactionType.SELL -> {
+                            if (tx.quantity > runningQty + 1e-6) {
+                                throw FinancialValidationException(
+                                    "با این تغییر، مقدار فروش در تاریخ معامله از موجودی قابل فروش بیشتر می‌شود"
+                                )
+                            }
+                            runningQty = maxOf(0.0, runningQty - tx.quantity)
+                        }
+                    }
+                }
+
+                assetDao.updateAssetTransaction(updatedTx)
+
+                if (syncLinkedBankTransaction && existingTx.linkedBankTransactionId != null && database != null) {
+                    val linked = database.transactionDao().getByIdSync(existingTx.linkedBankTransactionId)
+                    if (linked != null) {
+                        val grossAmount = AssetValuationEngine.safeDoubleToLong(quantity * unitPrice.toDouble())
+                        val bankTxAmount = when (type) {
+                            AssetTransactionType.BUY -> SafeMath.safeAdd(grossAmount, feeAmount)
+                            AssetTransactionType.SELL -> maxOf(1L, SafeMath.safeSubtract(grossAmount, feeAmount))
+                        }
+                        val bankTxType = if (type == AssetTransactionType.BUY) {
+                            TransactionType.EXPENSE
+                        } else {
+                            TransactionType.INCOME
+                        }
+                        val prefix = if (type == AssetTransactionType.BUY) {
+                            "خرید دارایی: ${asset.name}"
+                        } else {
+                            "فروش دارایی: ${asset.name}"
+                        }
+                        val combinedNote = if (updatedTx.note.isNullOrBlank()) prefix else "$prefix - ${updatedTx.note}"
+                        database.transactionDao().update(
+                            linked.copy(
+                                type = bankTxType,
+                                amount = bankTxAmount,
+                                date = date,
+                                note = combinedNote
+                            )
+                        )
+                    }
+                }
+
+                if (updateCurrentPrice) {
+                    assetDao.updateAssetPrice(
+                        assetId = existingTx.assetId,
+                        unitPrice = unitPrice,
+                        updatedAt = System.currentTimeMillis(),
+                        source = "ویرایش معامله"
+                    )
+                }
+            }
+        }
+        onDataChanged()
+    }
+
     suspend fun deleteAssetTransaction(
         tx: AssetTransactionEntity,
         alsoDeleteLinkedBankTransaction: Boolean = false

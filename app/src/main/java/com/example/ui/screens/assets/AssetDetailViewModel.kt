@@ -154,6 +154,27 @@ class AssetDetailViewModel(
         }
     }
 
+    fun updateLot(existingTx: AssetTransactionEntity, submission: AssetLotSubmission) {
+        viewModelScope.launch {
+            try {
+                assetRepository.updateAssetTransaction(
+                    existingTx = existingTx,
+                    type = submission.type,
+                    quantity = submission.quantity,
+                    unitPrice = submission.unitPrice,
+                    feeAmount = submission.feeAmount,
+                    date = submission.date,
+                    note = submission.note,
+                    syncLinkedBankTransaction = submission.syncLinkedBankTransaction,
+                    updateCurrentPrice = submission.updateCurrentPrice
+                )
+                statusMessage.value = "معامله با موفقیت ویرایش شد."
+            } catch (e: Exception) {
+                statusMessage.value = e.message ?: "خطا در ویرایش معامله"
+            }
+        }
+    }
+
     fun deleteLot(tx: AssetTransactionEntity, alsoDeleteLinkedBankTx: Boolean) {
         viewModelScope.launch {
             try {

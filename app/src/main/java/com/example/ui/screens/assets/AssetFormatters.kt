@@ -80,6 +80,51 @@ object AssetFormatters {
         val parsed = normalized.toDoubleOrNull() ?: return null
         return parsed.takeIf { it.isFinite() }
     }
+
+    /**
+     * Computes unit price (Rial) when the user enters total paid/received amount instead of unit price.
+     * BUY: totalPaid = qty * unitPrice + fee => unitPrice = round((totalPaid - fee) / qty)
+     * SELL: totalReceived = qty * unitPrice - fee => unitPrice = round((totalReceived + fee) / qty)
+     */
+    fun computeUnitPriceFromTotal(
+        quantity: Double,
+        totalAmountRial: Long,
+        feeAmountRial: Long,
+        isBuy: Boolean
+    ): Long? {
+        if (!quantity.isFinite() || quantity <= 0.0 || totalAmountRial <= 0L || feeAmountRial < 0L) return null
+        val gross = if (isBuy) {
+            if (feeAmountRial >= totalAmountRial) return null
+            totalAmountRial - feeAmountRial
+        } else {
+            SafeMath.safeAdd(totalAmountRial, feeAmountRial)
+        }
+        val rawUnit = gross.toDouble() / quantity
+        if (!rawUnit.isFinite() || rawUnit < 1.0) return null
+        return com.example.domain.asset.AssetValuationEngine.safeDoubleToLong(rawUnit).takeIf { it > 0L }
+    }
+
+    fun computeTotalFromUnitPrice(
+        quantity: Double,
+        unitPriceRial: Long,
+        feeAmountRial: Long,
+        isBuy: Boolean
+    ): Long {
+        if (!quantity.isFinite() || quantity <= 0.0 || unitPriceRial <= 0L) return 0L
+        val gross = com.example.domain.asset.AssetValuationEngine.safeDoubleToLong(quantity * unitPriceRial.toDouble())
+        return if (isBuy) SafeMath.safeAdd(gross, feeAmountRial) else maxOf(0L, SafeMath.safeSubtract(gross, feeAmountRial))
+    }
+
+    fun formatEditableDecimal(value: Double): String {
+        if (!value.isFinite() || value <= 0.0) return ""
+        val df = DecimalFormat("0.######", DecimalFormatSymbols(Locale.US))
+        return df.format(value)
+    }
+}
+
+enum class AssetPriceInputMode {
+    UNIT_PRICE,
+    TOTAL_AMOUNT
 }
 
 fun AssetCategory.iconVector(): ImageVector = when (this) {
