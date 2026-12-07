@@ -141,6 +141,15 @@ class SmsPatternLearnerViewModel(
         }
     }
 
+    fun clearAccountSelection() {
+        _uiState.update {
+            it.copy(
+                selectedAccountId = null,
+                previewParsedSms = computePreview(it.sampleSms, it.extractedFields, it.bankName, it.accountIdentifier)
+            )
+        }
+    }
+
     fun setSampleSms(sms: String) {
         _uiState.update { it.copy(sampleSms = sms, errorMessage = null) }
     }

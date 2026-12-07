@@ -238,8 +238,9 @@ internal fun LiveParsedPreviewCard(
                 }
             }
 
-            if (isReady && preview != null) {
-                val txType = preview.transactionType ?: TransactionType.EXPENSE
+            if (isReady) {
+                val validPreview = preview!!
+                val txType = validPreview.transactionType ?: TransactionType.EXPENSE
                 val isIncome = txType == TransactionType.INCOME
                 val typeColor = if (isIncome) incomeTint else expenseTint
                 val typeLabel = if (isIncome) "واریز (درآمد)" else "برداشت (هزینه)"
